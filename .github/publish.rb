@@ -2,8 +2,8 @@ require "json"
 require "net/http"
 require "uri"
 
-# First publication must assert the immutable RubyGems account ID during the
-# official OIDC exchange. No credential is written to disk or shared with CI.
+# Only the first publication of a gem names a RubyGems account ID in the official
+# OIDC exchange. No credential is written to disk or shared with CI.
 module EvalGateSdkPublication
   class ReleaseError < StandardError; end
 
@@ -28,7 +28,8 @@ module EvalGateSdkPublication
   end
 
   def self.publish(owner:, gem_path:)
-    unless owner.is_a?(String) && owner.match?(/\A[1-9][0-9]*\z/)
+    owner = nil if owner == ""
+    unless owner.nil? || (owner.is_a?(String) && owner.match?(/\A[1-9][0-9]*\z/))
       raise ReleaseError, "Provide the numeric RubyGems account ID shown on Pending Trusted Publishers."
     end
     unless File.file?(gem_path)
@@ -50,7 +51,7 @@ module EvalGateSdkPublication
     exchange = Net::HTTP::Post.new(URI("https://rubygems.org/api/v1/oidc/trusted_publisher/exchange_token"))
     exchange["Content-Type"] = "application/json"
     exchange["Accept"] = "application/json"
-    exchange.body = JSON.generate(jwt: jwt, owner: owner)
+    exchange.body = JSON.generate({ jwt: jwt, owner: owner }.compact)
     api_key = secret(request_json(exchange).fetch("rubygems_api_key"))
 
     unless system({ "GEM_HOST_API_KEY" => api_key }, "gem", "push", gem_path)

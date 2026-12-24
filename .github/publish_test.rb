@@ -51,7 +51,7 @@ class SdkPublicationTest < Minitest::Test
   end
 
   def test_missing_or_mutable_owner_reference_fails_before_network
-    ["", "paul", "0", "12\n34"].each do |owner|
+    ["paul", "0", "12\n34"].each do |owner|
       with_release_calls(
         exchange: ->(*) { flunk "must not request a token" },
         push: ->(*) { flunk "must not publish" }
@@ -60,6 +60,22 @@ class SdkPublicationTest < Minitest::Test
           EvalGateSdkPublication.publish(owner: owner, gem_path: @gem.path)
         end
       end
+    end
+  end
+
+  def test_an_existing_gem_is_published_without_an_owner
+    [nil, ""].each do |owner|
+      requests = []
+      pushed = false
+      exchange = lambda do |request|
+        requests << request
+        requests.length == 1 ? { "value" => "fixture-jwt" } : { "rubygems_api_key" => "fixture-key" }
+      end
+      with_release_calls(exchange: exchange, push: ->(*) { pushed = true }) do
+        EvalGateSdkPublication.publish(owner: owner, gem_path: @gem.path)
+      end
+      assert_equal({ "jwt" => "fixture-jwt" }, JSON.parse(requests[1].body))
+      assert pushed
     end
   end
 
